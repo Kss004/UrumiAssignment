@@ -47,7 +47,8 @@
 ### Testing
 - [x] Added CORS test to `test_api.py`
 - [x] Added no-kubectl-quota test to `test_k8s_service.py`
-- [x] All 7 tests passing
+- [x] Added deletion API tests (DELETE /stores/{id} + 404 for nonexistent)
+- [x] All 9 tests passing
 
 ### End-to-End Flow (VERIFIED)
 - [x] Create store via dashboard → status transitions Provisioning → Ready
@@ -59,87 +60,84 @@
 - [x] Order visible in Medusa Admin UI (`/app/orders`) — Order #1, $3,500.00 USD
 - [x] Admin UI accessible at `/app` (login: `admin@medusa-test.com` / `supersecret123`)
 
----
+### Store Deletion (E2E Verified)
+- [x] Delete store via dashboard → helm uninstall → namespace deleted → PVCs cleaned → DB record removed
+- [x] Concurrent deletion of 3 stores — all cleaned up
 
-## NOT STARTED — Remaining Work
+### Multi-Store Concurrency (E2E Verified)
+- [x] Created 3 stores simultaneously — all reached Ready
+- [x] All 3 storefronts independently accessible (200 OK)
+- [x] Namespace isolation confirmed per store
 
-### P0: Store deletion E2E testing
-The delete flow (`DELETE /stores/{id}` → helm uninstall → namespace cleanup) has not been tested end-to-end on a real cluster. Need to verify:
-- Helm release is uninstalled
-- Namespace and all resources are deleted
-- PVCs are cleaned up
-- DB record is removed
-**Effort:** Small — just needs manual testing via the dashboard
+### Documentation
+- [x] README.md — full rewrite with architecture diagram, step-by-step walkthrough, production deployment, multi-store isolation, project structure
+- [x] design_tradeoffs.md — expanded to 10 sections: architecture, polling vs operator, DB-per-store, sync Helm, secret management, nip.io DNS, idempotency/failure handling, cleanup guarantees, horizontal scaling, abuse prevention, production migration table, upgrade/rollback
+- [x] recordingInstructions.md — detailed demo video script with section-by-section guidance
 
-### P0: Multi-store concurrent provisioning
-Need to demonstrate that multiple stores can be provisioned and run simultaneously.
-- Create 2+ stores and show both are independently functional
-- Each in its own namespace with isolated resources
-**Effort:** Small — just needs testing, code already supports it
-
-### P1: README.md completion
-Current README needs full rewrite to cover:
-- Local setup instructions (prerequisites, cluster creation, image building, running backend/dashboard)
-- How to create a store and place an order (step-by-step)
-- VPS/production-like setup instructions (k3s)
-- Architecture overview
-**Effort:** Medium
-
-### P1: System design & tradeoffs doc
-`design_tradeoffs.md` exists but needs to be finalized covering:
-- Architecture choices and why
-- Idempotency / failure handling / cleanup approach
-- What changes for production (DNS, ingress, storage class, secrets, etc.)
-**Effort:** Medium
-
-### P2: Production deployment (k3s / VPS) — Strong differentiator
-`values-prod.yaml` exists but has not been tested. Would need:
-- k3s cluster setup script (or manual instructions)
-- Traefik ingress configuration (or nginx on k3s)
-- Real domain setup (instead of nip.io)
-- Proper secret management (Kubernetes Secrets instead of `--set`)
-- TLS/HTTPS via cert-manager (optional)
-**Files:** `values-prod.yaml`, new `setup_prod_cluster.sh`
-**Effort:** Large
-
-### P2: Security hardening — Differentiator
-- Secrets (JWT_SECRET, COOKIE_SECRET, postgres password) are passed via `--set` in plain text and visible in Helm release metadata → move to Kubernetes Secrets
-- CORS on FastAPI orchestrator allows all origins (`*`) → restrict in production
-- No RBAC — provisioning component has full cluster access → create ServiceAccount with least-privilege Role
-- No NetworkPolicies per store namespace → add deny-by-default + allow intra-namespace
-- Containers run as root → add `securityContext` with `runAsNonRoot` where possible
-**Files:** `k8s_service.py`, `main.py`, Helm templates
-**Effort:** Medium-Large
-
-### P3: Image optimization
-Current Docker images are very large (~1.7GB each) because `node_modules` is fully copied. Should:
-- Use multi-stage builds (build stage + slim runtime stage)
-- Prune dev dependencies
-- `.dockerignore` files exist but could be tighter
-**Files:** `images/backend/Dockerfile`, `images/storefront/Dockerfile`
-**Effort:** Medium
-
-### P3: Observability — Differentiator
-- Store-level events or activity log surfaced in the dashboard
-- Basic metrics (stores created, provisioning failures, provisioning duration)
-- Clear "why it failed" reporting when something breaks
-- Currently backend just prints to stdout
-**Effort:** Medium
-
-### P4: Abuse prevention — Differentiator
-- Rate limiting / quotas (per user or per IP)
-- Max stores limit
-- Provisioning timeouts (already exists: 600s)
-- Audit trail: who created/deleted what and when
-**Effort:** Medium
-
-### P4: Upgrades and rollback story
-- Document or demonstrate how to upgrade store versions (images/chart values) and roll back safely with Helm
-**Effort:** Small — mostly documentation
+### Security Hardening
+- [x] Secrets moved to K8s Secret resource (`secret.yaml` template) — JWT_SECRET, COOKIE_SECRET, DB password, DATABASE_URL now referenced via `secretKeyRef` (not visible in `kubectl describe pod`)
+- [x] securityContext added to all deployments — `allowPrivilegeEscalation: false`, `capabilities.drop: ALL` on all containers
+- [x] Redis: `runAsNonRoot: true`, `readOnlyRootFilesystem: true`, runs as uid 999
+- [x] Postgres: capabilities add-back for CHOWN/FOWNER/SETUID/SETGID/DAC_OVERRIDE (required by init script)
+- [x] NetworkPolicy template — deny-by-default + allow intra-namespace + allow ingress-nginx + allow DNS (disabled locally, enabled in prod via `networkPolicy.enabled`)
+- [x] All security changes validated on live cluster — store provisions to Ready, storefront returns 200
 
 ---
 
-## Architecture Summary (Current State)
+## "Ways to Stand Out" — Scorecard
+
+| # | Differentiator | Status | Details |
+|---|---|---|---|
+| 1 | **Production VPS deployment** | **Not done** | `values-prod.yaml` exists, documented in README + design_tradeoffs.md, but not tested on actual VPS. Needs k3s, real domain, TLS. |
+| 2 | **Multi-tenant isolation & guardrails** | **DONE** | ResourceQuota per namespace (CPU/RAM/pods/PVCs). LimitRange (default container limits). Per-pod resource requests/limits. |
+| 3 | **Idempotency and recovery** | **DONE** | `helm upgrade --install` idempotent. Duplicate names return existing store. Monitor loop reconciles on restart. 600s timeout auto-fails. Seed script checks specific key title. |
+| 4 | **Abuse prevention** | **Partial** | Timeout (600s) ✓, ResourceQuota ✓, idempotent creation ✓. **Missing**: rate limiting, per-user/store quotas, audit logging. |
+| 5 | **Observability** | **Not done** | Backend logs to stdout only. No dashboard activity log, no metrics, no structured error reporting. |
+| 6 | **Network & security hardening** | **Mostly done** | NetworkPolicies (deny-by-default) ✓, securityContext on all containers ✓, Redis non-root ✓, K8s Secrets ✓, read-only FS on Redis ✓. **Missing**: RBAC (least-privilege Role for provisioning ServiceAccount). |
+| 7 | **Scaling plan (implemented)** | **Partial** | HPA template exists (disabled). Concurrent provisioning tested with 3 stores. **Missing**: multiple API instances demo, worker queue. |
+| 8 | **Upgrades & rollback** | **Documented** | Covered in design_tradeoffs.md with Helm commands (`helm upgrade`, `helm rollback`, `helm history`). Not demonstrated live. |
+
+---
+
+## Remaining Work — Prioritized
+
+### Quick Wins (< 30 min each, high demo value)
+
+#### Max stores limit
+Add `MAX_STORES` check in create endpoint — reject if limit exceeded.
+**Files:** `backend/main.py`
+**Effort:** ~10 min
+
+#### Structured audit logging
+Replace `print()` with Python `logging` module. Log create/delete actions with timestamp, store ID, action type, client IP as JSON.
+**Files:** `backend/main.py`
+**Effort:** ~20 min
+
+#### Rate limiting
+Add `slowapi` middleware to FastAPI — per-IP limits on POST /stores and DELETE /stores/{id}.
+**Files:** `backend/main.py`, `backend/requirements.txt`
+**Effort:** ~15 min
+
+### Medium Effort (30-60 min)
+
+#### Dashboard activity log
+Show recent create/delete events in the dashboard UI. Backend already logs actions — expose via a new GET /events endpoint.
+**Files:** `backend/main.py`, `backend/models.py`, `dashboard/src/App.jsx`
+**Effort:** ~45 min
+
+### Large Effort (not recommended before submission)
+
+#### Production VPS deployment
+Needs actual VPS access, k3s setup, domain, image registry.
+**Effort:** 2+ hours
+
+#### Image optimization
+Multi-stage Docker builds. Needs image rebuild + reload + retest.
+**Effort:** 1+ hour
+
+---
+
+## Architecture Summary
 
 ```
 Browser → Dashboard (localhost:5173)
@@ -149,6 +147,8 @@ Browser → Dashboard (localhost:5173)
          Kind Cluster (urumi-cluster)
               ↓ per-store namespace
          ┌──────────────────────────────────┐
+         │  Namespace: store-<id>           │
+         │                                  │
          │  Nginx Ingress                   │
          │    /api/*   → backend:9000       │
          │    /app/*   → backend:9000       │
@@ -162,10 +162,12 @@ Browser → Dashboard (localhost:5173)
          │  PostgreSQL (5432) [StatefulSet] │
          │  Redis (6379)                   │
          │  ResourceQuota + LimitRange     │
+         │  K8s Secret (credentials)       │
+         │  NetworkPolicy (prod only)      │
          └──────────────────────────────────┘
 ```
 
-### Key Files Changed (This Session)
+### Key Files Changed (Session 1)
 | File | Change |
 |------|--------|
 | `images/backend/src/scripts/seed.ts` | Fixed idempotency check (was finding auto-created API key and skipping) |
@@ -178,3 +180,19 @@ Browser → Dashboard (localhost:5173)
 | `charts/medusa-store/values-local.yaml` | Set `storefront.env.NODE_ENV=development`, `COOKIE_SECURE=false` |
 | `charts/medusa-store/values-prod.yaml` | Set `storefront.env.NODE_ENV=production`, `COOKIE_SECURE=true` |
 | `backend/main.py` | Monitor loop uses `asyncio.to_thread()` for `check_status` to avoid blocking event loop |
+
+### Key Files Changed (Session 2)
+| File | Change |
+|------|--------|
+| `README.md` | Full rewrite with architecture, walkthrough, production deployment, security |
+| `design_tradeoffs.md` | Expanded with idempotency, cleanup, scaling, abuse prevention, prod migration |
+| `charts/medusa-store/templates/secret.yaml` | NEW — K8s Secret for JWT/cookie/postgres secrets |
+| `charts/medusa-store/templates/networkpolicy.yaml` | NEW — deny-by-default + allow intra-namespace (prod-only) |
+| `charts/medusa-store/templates/backend-deployment.yaml` | Added securityContext, switched to secretKeyRef |
+| `charts/medusa-store/templates/storefront-deployment.yaml` | Added securityContext |
+| `charts/medusa-store/templates/redis-deployment.yaml` | Added securityContext (runAsNonRoot, readOnlyRootFilesystem) |
+| `charts/medusa-store/templates/postgres-statefulset.yaml` | Added securityContext, switched to secretKeyRef |
+| `charts/medusa-store/values.yaml` | Added `networkPolicy.enabled: false` |
+| `charts/medusa-store/values-prod.yaml` | Added `networkPolicy.enabled: true` |
+| `backend/tests/test_api.py` | Added deletion and 404 tests (9 total) |
+| `recordingInstructions.md` | NEW — demo video script |

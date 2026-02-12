@@ -17,21 +17,37 @@ spec:
         {{- include "medusa-store.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: backend
     spec:
+      securityContext:
+        fsGroup: 1000
       containers:
         - name: medusa
           image: "{{ .Values.medusa.image.repository }}:{{ .Values.medusa.image.tag }}"
           imagePullPolicy: {{ .Values.medusa.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           env:
             - name: DATABASE_URL
-              value: "postgres://medusa:{{ .Values.postgres.auth.password }}@{{ include "medusa-store.fullname" . }}-postgres:5432/medusa?sslmode=disable"
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: database-url
             {{- if .Values.redis.enabled }}
             - name: REDIS_URL
               value: "redis://{{ include "medusa-store.fullname" . }}-redis:6379"
             {{- end }}
             - name: JWT_SECRET
-              value: "{{ .Values.medusa.env.JWT_SECRET }}"
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: jwt-secret
             - name: COOKIE_SECRET
-              value: "{{ .Values.medusa.env.COOKIE_SECRET }}"
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: cookie-secret
             - name: NODE_ENV
               value: "{{ .Values.medusa.env.NODE_ENV | default "production" }}"
             - name: STORE_CORS

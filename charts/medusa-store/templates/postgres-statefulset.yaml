@@ -18,16 +18,32 @@ spec:
         {{- include "medusa-store.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: postgres
     spec:
+      securityContext:
+        fsGroup: 999
       containers:
         - name: postgres
           image: "postgres:15-alpine"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - FOWNER
+                - SETUID
+                - SETGID
+                - DAC_OVERRIDE
           env:
             - name: POSTGRES_DB
               value: {{ .Values.postgres.auth.database }}
             - name: POSTGRES_USER
               value: {{ .Values.postgres.auth.username }}
             - name: POSTGRES_PASSWORD
-              value: {{ .Values.postgres.auth.password | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: postgres-password
           ports:
             - containerPort: 5432
               name: postgres

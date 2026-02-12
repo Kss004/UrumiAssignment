@@ -71,3 +71,17 @@ def test_cors_headers(client):
         headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET"}
     )
     assert "access-control-allow-origin" in response.headers
+
+def test_delete_store(client):
+    # Create a store first
+    create_response = client.post("/stores", json={"name": "delete-me", "type": "medusa"})
+    store_id = create_response.json()["id"]
+
+    # Delete it
+    response = client.delete(f"/stores/{store_id}")
+    assert response.status_code == 200
+    assert response.json()["status"] == "Deletion started"
+
+def test_delete_nonexistent_store(client):
+    response = client.delete("/stores/nonexistent")
+    assert response.status_code == 404

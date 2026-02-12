@@ -66,8 +66,14 @@ docker-compose.override.yml
 # Project specific
 backend/venv
 backend/__pycache__
+backend/*.db
 images/storefront/.next
 images/backend/dist
 images/backend/build
 dashboard/dist
 dashboard/node_modules
+ProgressTillNow.md
+recordingInstructions.md
+
+# Claude Code
+.claude/

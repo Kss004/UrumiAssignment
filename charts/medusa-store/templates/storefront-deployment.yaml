@@ -17,10 +17,17 @@ spec:
         {{- include "medusa-store.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: storefront
     spec:
+      securityContext:
+        fsGroup: 1000
       containers:
         - name: storefront
           image: "{{ .Values.storefront.image.repository }}:{{ .Values.storefront.image.tag }}"
           imagePullPolicy: {{ .Values.storefront.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           env:
             - name: MEDUSA_BACKEND_URL
               value: "http://{{ include "medusa-store.fullname" . }}-backend:9000"

@@ -15,3 +15,6 @@ storefront:
   env:
     NODE_ENV: "production"
     COOKIE_SECURE: "true"  # Secure cookies over HTTPS in production
+
+networkPolicy:
+  enabled: true
