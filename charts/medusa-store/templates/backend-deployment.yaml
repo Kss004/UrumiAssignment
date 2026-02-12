@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "medusa-store.fullname" . }}-backend
+  labels:
+    {{- include "medusa-store.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  replicas: {{ .Values.medusa.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "medusa-store.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        {{- include "medusa-store.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: backend
+    spec:
+      containers:
+        - name: medusa
+          image: "{{ .Values.medusa.image.repository }}:{{ .Values.medusa.image.tag }}"
+          imagePullPolicy: {{ .Values.medusa.image.pullPolicy }}
+          env:
+            - name: DATABASE_URL
+              value: "postgres://medusa:{{ .Values.postgres.auth.password }}@{{ include "medusa-store.fullname" . }}-postgres:5432/medusa?sslmode=disable"
+            {{- if .Values.redis.enabled }}
+            - name: REDIS_URL
+              value: "redis://{{ include "medusa-store.fullname" . }}-redis:6379"
+            {{- end }}
+            - name: JWT_SECRET
+              value: "{{ .Values.medusa.env.JWT_SECRET }}"
+            - name: COOKIE_SECRET
+              value: "{{ .Values.medusa.env.COOKIE_SECRET }}"
+            - name: NODE_ENV
+              value: "{{ .Values.medusa.env.NODE_ENV | default "production" }}"
+            - name: STORE_CORS
+              value: "http://{{ (index .Values.ingress.hosts 0).host }}"
+            - name: ADMIN_CORS
+              value: "http://{{ (index .Values.ingress.hosts 0).host }}"
+            - name: AUTH_CORS
+              value: "http://{{ (index .Values.ingress.hosts 0).host }}"
+            - name: __MEDUSA_ADMIN_ADDITIONAL_ALLOWED_HOSTS
+              value: "{{ (index .Values.ingress.hosts 0).host }}"
+          ports:
+            - name: http
+              containerPort: 9000
+              protocol: TCP
+          # Startup probe: allows up to 10 minutes for migrations + seeding
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 60
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.medusa.resources | nindent 12 }}

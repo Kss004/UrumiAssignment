@@ -1,0 +1,73 @@
+# OS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Node
+node_modules/
+npm-debug.log
+yarn-error.log
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual Environment
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# Next.js
+.next/
+out/
+
+# Medusa
+.cache/
+
+# Helm
+charts/*.tgz
+charts/*.lock
+
+# Docker
+docker-compose.override.yml
+
+# Project specific
+backend/venv
+backend/__pycache__
+images/storefront/.next
+images/backend/dist
+images/backend/build
+dashboard/dist
+dashboard/node_modules

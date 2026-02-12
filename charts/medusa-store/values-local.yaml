@@ -1,0 +1,17 @@
+# Values for Local Development (Kind)
+
+ingress:
+  className: "nginx"
+
+postgres:
+  storage:
+    class: "standard" # Kind default storage class
+
+medusa:
+  env:
+    NODE_ENV: "development"
+
+storefront:
+  env:
+    NODE_ENV: "development"
+    COOKIE_SECURE: "false"  # Cookies work over HTTP locally (no Secure flag)

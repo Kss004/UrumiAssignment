@@ -1,0 +1,17 @@
+# Values for Production (e.g., k3s on VPS)
+
+ingress:
+  className: "traefik" # Default for k3s, change if using nginx in prod
+
+postgres:
+  storage:
+    class: "local-path" # Default for k3s
+
+medusa:
+  env:
+    NODE_ENV: "production"
+
+storefront:
+  env:
+    NODE_ENV: "production"
+    COOKIE_SECURE: "true"  # Secure cookies over HTTPS in production

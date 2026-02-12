@@ -1,0 +1,114 @@
+# Default values for medusa-store.
+
+medusa:
+  replicaCount: 1
+  image:
+    repository: urumi/medusa-backend
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  env:
+    JWT_SECRET: "supersecret"
+    COOKIE_SECRET: "supersecret"
+    NODE_ENV: "production"
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1536Mi
+
+storefront:
+  replicaCount: 1
+  image:
+    repository: urumi/medusa-storefront
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  env:
+    NODE_ENV: "production"
+    COOKIE_SECURE: "true"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
+
+postgres:
+  auth:
+    username: "medusa"
+    password: "password"
+    database: "medusa"
+  storage:
+    size: 1Gi
+    class: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: 7-alpine
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations: {}
+  hosts:
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+
+service:
+  type: ClusterIP
+  port: 80
+
+quota:
+  requests:
+    cpu: "2"
+    memory: "4Gi"
+  limits:
+    cpu: "4"
+    memory: "8Gi"
+  pvc: "5"
+  pods: "15"
+
+limitRange:
+  default:
+    memory: "512Mi"
+    cpu: "500m"
+  defaultRequest:
+    memory: "128Mi"
+    cpu: "100m"
+
+httpRoute:
+  enabled: false
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 100
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80

@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "medusa-store.fullname" . }}-storefront
+  labels:
+    {{- include "medusa-store.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storefront
+spec:
+  replicas: {{ .Values.storefront.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "medusa-store.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: storefront
+  template:
+    metadata:
+      labels:
+        {{- include "medusa-store.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: storefront
+    spec:
+      containers:
+        - name: storefront
+          image: "{{ .Values.storefront.image.repository }}:{{ .Values.storefront.image.tag }}"
+          imagePullPolicy: {{ .Values.storefront.image.pullPolicy }}
+          env:
+            - name: MEDUSA_BACKEND_URL
+              value: "http://{{ include "medusa-store.fullname" . }}-backend:9000"
+            - name: NEXT_PUBLIC_MEDUSA_BACKEND_URL
+              value: "http://{{ (index .Values.ingress.hosts 0).host }}/api" # Exposed URL
+            - name: NODE_ENV
+              value: "{{ .Values.storefront.env.NODE_ENV | default "production" }}"
+            - name: COOKIE_SECURE
+              value: "{{ .Values.storefront.env.COOKIE_SECURE | default "true" }}"
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          startupProbe:
+            tcpSocket:
+              port: http
+            failureThreshold: 30
+            periodSeconds: 10
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.storefront.resources | nindent 12 }}
