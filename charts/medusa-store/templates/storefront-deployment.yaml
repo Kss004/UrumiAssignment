@@ -17,6 +17,7 @@ spec:
         {{- include "medusa-store.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: storefront
     spec:
+      serviceAccountName: {{ include "medusa-store.serviceAccountName" . }}
       securityContext:
         fsGroup: 1000
       containers:

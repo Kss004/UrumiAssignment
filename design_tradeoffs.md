@@ -122,11 +122,16 @@ The platform uses a **Polling-based Orchestration** pattern with a persistent st
 - **Provisioning timeout**: 600s. Stores that don't become healthy are marked `Failed`.
 - **Idempotent creation**: Duplicate store names return existing store, preventing resource duplication.
 
+### Rate Limiting & Audit Trail
+- **Rate limiting**: Per-IP rate limits via `slowapi` middleware — 5 requests/minute on store creation, 10/minute on deletion.
+- **Max stores quota**: Configurable `MAX_STORES` environment variable (default: 3). Rejects creation with 429 when limit reached.
+- **Audit trail / Activity Log**: All create/delete/status-change/error events logged to an `ActivityLog` database table with store ID, store name, action type, detail, and timestamp. Exposed via `GET /activity` endpoint and displayed in the dashboard.
+- **Blast radius controls**: `MAX_CONCURRENT_PROVISIONS` semaphore (default: 10) limits simultaneous Helm installs to prevent cluster overload.
+
 ### Production Additions
-- **Rate limiting**: Add per-IP rate limits via middleware (e.g., `slowapi` for FastAPI) or ingress annotations (`nginx.ingress.kubernetes.io/limit-rps`).
-- **Max stores per user**: Track store ownership and enforce per-user quotas.
-- **Audit trail**: Log all create/delete actions with timestamp, user/IP, and store ID. Currently logged to stdout; production would use structured logging to ELK or similar.
-- **Blast radius controls**: Set a cluster-wide max store count. Alert on provisioning failure rate.
+- **External rate limiting**: Add ingress-level rate limits (`nginx.ingress.kubernetes.io/limit-rps`) for defense-in-depth.
+- **Per-user quotas**: Track store ownership and enforce per-user limits (requires auth layer).
+- **Log aggregation**: Structured JSON logs (already implemented) can be shipped to ELK/Loki for centralized analysis.
 
 ## Moving to Production (VPS / k3s)
 
@@ -152,4 +157,11 @@ The system is designed so local and production deployments use the **same Helm c
 - **Upgrade**: `helm upgrade <release> ./charts/medusa-store -f values-prod.yaml --set image.tag=v2` — Helm creates a new revision, K8s does a rolling update.
 - **Rollback**: `helm rollback <release> <revision>` — instantly reverts to a previous known-good state.
 - **History**: `helm history <release>` — shows all revisions with timestamps and status.
+- **API endpoints**: The orchestrator exposes `GET /stores/{id}/history` (returns Helm release history as JSON) and `POST /stores/{id}/rollback?revision=N` (triggers a rollback with audit logging).
 - Helm stores release state in K8s Secrets, so rollback works even if the orchestrator is down.
+
+### Observability
+
+- **Structured JSON logging**: Custom `JSONFormatter` outputs log lines as JSON with timestamp, level, message, module, and optional store_id — ready for log aggregation with ELK/Loki.
+- **Activity log**: `ActivityLog` database table records all lifecycle events. Exposed via `GET /activity` endpoint and displayed in the dashboard.
+- **Metrics endpoint**: `GET /metrics` returns platform-level health: total/max stores, counts by status, max concurrent provisions.

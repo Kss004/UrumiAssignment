@@ -149,6 +149,75 @@ You can create multiple stores concurrently. Each runs in its own namespace with
 - **LimitRange** — default container limits (128Mi-512Mi memory, 100m-500m CPU)
 - **Separate ingress** — each store gets a unique hostname via nip.io
 
+## API Endpoints
+
+| Method | Endpoint | Description | Rate Limit |
+|--------|----------|-------------|------------|
+| `POST` | `/stores` | Create a new store | 5/min per IP |
+| `GET` | `/stores` | List all stores | — |
+| `DELETE` | `/stores/{id}` | Delete a store and clean up all resources | 10/min per IP |
+| `GET` | `/activity?limit=N` | Activity/audit log (default: last 50 events) | — |
+| `GET` | `/metrics` | Platform metrics (store counts, limits) | — |
+| `GET` | `/stores/{id}/history` | Helm release history for a store | — |
+| `POST` | `/stores/{id}/rollback?revision=N` | Rollback store to a previous Helm revision | — |
+
+## Abuse Prevention & Rate Limiting
+
+- **Per-IP rate limiting** via `slowapi` — 5 requests/minute on store creation, 10/minute on deletion. Returns HTTP 429 when exceeded.
+- **Max stores quota** — configurable via `MAX_STORES` env var (default: 3). Rejects creation with 429 when limit reached.
+- **Concurrency control** — `MAX_CONCURRENT_PROVISIONS` semaphore (default: 10) limits simultaneous Helm installs. Stores that can't acquire a slot within 5 minutes are marked `Failed`.
+- **Provisioning timeout** — stores stuck in `Provisioning` for >600 seconds are automatically marked `Failed`.
+- **ResourceQuota per namespace** — prevents any single store from consuming all cluster resources (CPU, memory, pods, PVCs).
+- **Idempotent creation** — duplicate store names return the existing store instead of creating duplicates.
+
+## Observability
+
+- **Activity log** — all lifecycle events (create, delete, status changes, errors, rollbacks) are recorded in an `ActivityLog` database table with store ID, action, detail, and timestamp. Exposed via `GET /activity` and displayed in the dashboard's collapsible activity panel.
+- **Metrics endpoint** — `GET /metrics` returns platform-level stats: total stores, max stores, counts by status (provisioning/ready/failed), and max concurrent provisions.
+- **Structured JSON logging** — custom `JSONFormatter` outputs JSON log lines with timestamp, level, message, module, and optional store_id. Enables log aggregation with ELK/Loki in production.
+
+## Security Hardening
+
+- **Kubernetes Secrets** — JWT_SECRET, COOKIE_SECRET, and database password are stored in a K8s `Secret` object per namespace. Pod specs reference secrets via `secretKeyRef` (never plain-text env vars).
+- **securityContext on all containers**:
+  - All containers: `allowPrivilegeEscalation: false`, `capabilities.drop: ALL`
+  - Redis: `runAsNonRoot: true`, `readOnlyRootFilesystem: true`
+  - PostgreSQL: minimal capabilities added (CHOWN, FOWNER, SETUID, SETGID for init script)
+- **RBAC** — least-privilege `Role` per namespace (only `get secrets`, `get/list configmaps`) with `RoleBinding` to the store's ServiceAccount.
+- **NetworkPolicy** — deny-by-default policy per namespace (disabled locally, enabled in production via `values-prod.yaml`). Allows: intra-namespace traffic, ingress from `ingress-nginx`, DNS to `kube-system`, and external HTTP/HTTPS.
+- **ServiceAccount** — dedicated per store. Token automount disabled in production (`serviceAccount.automount: false`).
+
+## Upgrades & Rollback
+
+Helm-native upgrade and rollback:
+
+```bash
+# Upgrade a store's image version
+helm upgrade store-<id> ./charts/medusa-store --namespace store-<id> --set medusa.image.tag=v2
+
+# View release history
+helm history store-<id> --namespace store-<id>
+
+# Rollback to a previous revision
+helm rollback store-<id> <revision> --namespace store-<id>
+```
+
+The orchestrator also exposes these as API endpoints:
+- `GET /stores/{id}/history` — returns Helm release history as JSON
+- `POST /stores/{id}/rollback?revision=N` — triggers a rollback with audit logging
+
+Helm stores release state in K8s Secrets, so rollback works even if the orchestrator is down.
+
+## Configuration
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MOCK_MODE` | `false` | Test UI without a K8s cluster (simulates provisioning) |
+| `MAX_STORES` | `3` | Maximum number of stores allowed |
+| `MAX_CONCURRENT_PROVISIONS` | `10` | Max simultaneous Helm installs |
+| `APP_ENV` | `local` | Selects Helm values file (`values-local.yaml` or `values-prod.yaml`) |
+| `TEST_MODE` | `false` | Disables monitor loop and rate limiting for unit tests |
+
 ## Production Deployment (VPS / k3s)
 
 The same Helm charts work on a VPS with k3s. The only changes are in Helm values.
@@ -181,7 +250,9 @@ APP_ENV=prod uvicorn main:app --host 0.0.0.0 --port 8000
 | Storage class | `standard` | `local-path` (k3s default) or `longhorn` |
 | Cookie secure | `false` | `true` (HTTPS) |
 | NODE_ENV | `development` | `production` |
-| Secrets | Generated UUIDs via `--set` | Move to K8s Secrets / ExternalSecrets |
+| Network policies | Disabled | Enabled (deny-by-default + allow rules) |
+| SA token automount | Enabled | Disabled |
+| Secrets | Generated UUIDs via `--set` | K8s Secrets with `secretKeyRef` |
 
 ## Testing
 
@@ -192,7 +263,7 @@ cd backend
 python -m pytest tests/ -v
 ```
 
-7 tests covering: store CRUD, provisioning flow, CORS, resource quota handling.
+Tests cover: store CRUD, provisioning flow, CORS, resource quota handling, activity logging, rate limiting.
 
 ### E2E Verification (on live cluster)
 
@@ -200,36 +271,44 @@ python -m pytest tests/ -v
 2. Visit storefront, add product to cart, complete checkout
 3. Verify order in admin UI (`/app/orders`)
 4. Delete store, verify namespace is removed (`kubectl get ns`)
+5. Check `curl localhost:8000/metrics` for platform stats
+6. Check `curl localhost:8000/activity?limit=5` for audit trail
 
 ## Project Structure
 
 ```
 ├── backend/                    # FastAPI Orchestrator
-│   ├── main.py                 # API endpoints + monitor loop
+│   ├── main.py                 # API endpoints, monitor loop, rate limiting, metrics
 │   ├── database.py             # SQLModel DB setup (SQLite)
-│   ├── models.py               # Store data models
+│   ├── models.py               # Store + ActivityLog data models
 │   ├── services/
 │   │   ├── store_service.py    # DB CRUD operations
-│   │   └── k8s_service.py      # Helm/kubectl wrapper
+│   │   └── k8s_service.py      # Helm/kubectl wrapper + rollback
 │   └── tests/                  # pytest unit tests
 ├── dashboard/                  # React + Vite frontend
-│   └── src/App.jsx             # Store management UI
+│   └── src/App.jsx             # Store management UI + activity log
 ├── charts/
 │   └── medusa-store/           # Helm chart
-│       ├── templates/          # K8s resource templates
+│       ├── templates/
 │       │   ├── backend-deployment.yaml
 │       │   ├── storefront-deployment.yaml
 │       │   ├── postgres-statefulset.yaml
 │       │   ├── redis-deployment.yaml
 │       │   ├── ingress.yaml
 │       │   ├── resourcequota.yaml
-│       │   └── limitrange.yaml
+│       │   ├── limitrange.yaml
+│       │   ├── secret.yaml         # K8s Secret for credentials
+│       │   ├── role.yaml           # Least-privilege RBAC Role
+│       │   ├── rolebinding.yaml    # ServiceAccount binding
+│       │   ├── networkpolicy.yaml  # Deny-by-default network rules
+│       │   ├── serviceaccount.yaml
+│       │   └── hpa.yaml            # HorizontalPodAutoscaler
 │       ├── values.yaml         # Base defaults
 │       ├── values-local.yaml   # Local Kind overrides
 │       └── values-prod.yaml    # Production overrides
 ├── images/
-│   ├── backend/                # Medusa backend Dockerfile + config
-│   └── storefront/             # Next.js storefront Dockerfile
+│   ├── backend/                # Multi-stage Medusa backend Dockerfile
+│   └── storefront/             # Multi-stage Next.js storefront Dockerfile
 ├── setup_local_cluster.sh      # Kind cluster + ingress setup
 ├── build_images.sh             # Docker build + kind load
 └── design_tradeoffs.md         # Architecture decisions

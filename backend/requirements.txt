@@ -6,3 +6,4 @@ sqlmodel
 kubernetes
 pytest
 httpx
+slowapi

@@ -24,3 +24,19 @@ class StoreRead(StoreBase):
     url: Optional[str]
     created_at: datetime
     error_message: Optional[str]
+
+class ActivityLog(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: Optional[str] = None
+    store_name: Optional[str] = None
+    action: str  # create, delete, status_change, error
+    detail: str
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class ActivityLogRead(SQLModel):
+    id: int
+    store_id: Optional[str]
+    store_name: Optional[str]
+    action: str
+    detail: str
+    timestamp: datetime

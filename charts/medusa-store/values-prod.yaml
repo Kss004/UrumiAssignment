@@ -1,11 +1,18 @@
 # Values for Production (e.g., k3s on VPS)
 
 ingress:
-  className: "traefik" # Default for k3s, change if using nginx in prod
+  className: "nginx" # Use nginx in prod; change to "traefik" if using k3s default
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  # Uncomment and configure for TLS:
+  # tls:
+  #   - secretName: store-tls
+  #     hosts:
+  #       - "*.stores.example.com"
 
 postgres:
   storage:
-    class: "local-path" # Default for k3s
+    class: "local-path" # Default for k3s; use "longhorn" for replicated storage
 
 medusa:
   env:
@@ -18,3 +25,6 @@ storefront:
 
 networkPolicy:
   enabled: true
+
+serviceAccount:
+  automount: false  # Pods don't need K8s API access

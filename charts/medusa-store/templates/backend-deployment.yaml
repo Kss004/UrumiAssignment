@@ -17,6 +17,7 @@ spec:
         {{- include "medusa-store.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: backend
     spec:
+      serviceAccountName: {{ include "medusa-store.serviceAccountName" . }}
       securityContext:
         fsGroup: 1000
       containers:
@@ -69,15 +70,19 @@ spec:
               port: http
             failureThreshold: 60
             periodSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
             httpGet:
               path: /health
               port: http
             periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
           readinessProbe:
             httpGet:
               path: /health
               port: http
             periodSeconds: 5
+            timeoutSeconds: 3
           resources:
             {{- toYaml .Values.medusa.resources | nindent 12 }}

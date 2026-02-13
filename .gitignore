@@ -74,6 +74,10 @@ dashboard/dist
 dashboard/node_modules
 ProgressTillNow.md
 recordingInstructions.md
+agents.md
+backend/verify_e2e.py
+images/backend/.env
+images/backend/.env.test
 
 # Claude Code
 .claude/
