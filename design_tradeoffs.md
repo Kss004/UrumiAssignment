@@ -124,7 +124,7 @@ The platform uses a **Polling-based Orchestration** pattern with a persistent st
 
 ### Rate Limiting & Audit Trail
 - **Rate limiting**: Per-IP rate limits via `slowapi` middleware — 5 requests/minute on store creation, 10/minute on deletion.
-- **Max stores quota**: Configurable `MAX_STORES` environment variable (default: 3). Rejects creation with 429 when limit reached.
+- **Max stores quota**: Configurable `MAX_STORES` environment variable (default: 10). Rejects creation with 429 when limit reached.
 - **Audit trail / Activity Log**: All create/delete/status-change/error events logged to an `ActivityLog` database table with store ID, store name, action type, detail, and timestamp. Exposed via `GET /activity` endpoint and displayed in the dashboard.
 - **Blast radius controls**: `MAX_CONCURRENT_PROVISIONS` semaphore (default: 10) limits simultaneous Helm installs to prevent cluster overload.
 

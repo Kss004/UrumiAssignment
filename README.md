@@ -164,7 +164,7 @@ You can create multiple stores concurrently. Each runs in its own namespace with
 ## Abuse Prevention & Rate Limiting
 
 - **Per-IP rate limiting** via `slowapi` — 5 requests/minute on store creation, 10/minute on deletion. Returns HTTP 429 when exceeded.
-- **Max stores quota** — configurable via `MAX_STORES` env var (default: 3). Rejects creation with 429 when limit reached.
+- **Max stores quota** — configurable via `MAX_STORES` env var (default: 10). Rejects creation with 429 when limit reached.
 - **Concurrency control** — `MAX_CONCURRENT_PROVISIONS` semaphore (default: 10) limits simultaneous Helm installs. Stores that can't acquire a slot within 5 minutes are marked `Failed`.
 - **Provisioning timeout** — stores stuck in `Provisioning` for >600 seconds are automatically marked `Failed`.
 - **ResourceQuota per namespace** — prevents any single store from consuming all cluster resources (CPU, memory, pods, PVCs).
@@ -213,7 +213,7 @@ Helm stores release state in K8s Secrets, so rollback works even if the orchestr
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `MOCK_MODE` | `false` | Test UI without a K8s cluster (simulates provisioning) |
-| `MAX_STORES` | `3` | Maximum number of stores allowed |
+| `MAX_STORES` | `10` | Maximum number of stores allowed |
 | `MAX_CONCURRENT_PROVISIONS` | `10` | Max simultaneous Helm installs |
 | `APP_ENV` | `local` | Selects Helm values file (`values-local.yaml` or `values-prod.yaml`) |
 | `TEST_MODE` | `false` | Disables monitor loop and rate limiting for unit tests |
